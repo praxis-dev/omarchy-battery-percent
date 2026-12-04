@@ -1,37 +1,49 @@
 #!/bin/bash
-# Puts the battery percentage after the battery icon in the bar, not before it.
-# Works on the user's copy of Omarchy's power panel (made here when there is
-# none yet), so it follows every Omarchy update. Run by the post-update hook;
-# safe to run by hand at any time.
+# Builds the power panel with the battery percentage options: the number after
+# or before the bar icon, and a switch for it in the panel. Built from Omarchy's
+# packaged panel, or from your own copy of it when you have one, so it follows
+# every Omarchy update. Run by the post-update hook; safe to run by hand.
 set -euo pipefail
 
 SHELL_SRC="${OMARCHY_PATH:-/usr/share/omarchy}/shell"
-SRC="$SHELL_SRC/plugins/panels/power"
-ID="${USER:-$(id -un)}.power"
-DEST="${PERCENT_AFTER_ICON_DEST:-$HOME/.config/omarchy/plugins}/$ID"
+PLUGINS="${BATTERY_PERCENT_PLUGINS:-$HOME/.config/omarchy/plugins}"
+ID="${USER:-$(id -un)}.battery-percent"
 HERE="$(dirname "$(readlink -f "$0")")"
 
 fail() {
-  local msg="Omarchy changed the power panel or the bar button. The percentage is before the icon again; the rebuild script needs an update."
-  echo "percent-after-icon: $1" >&2
-  omarchy-notification-send "Percent after icon: rebuild failed" "$msg" 2>/dev/null || notify-send "Percent after icon: rebuild failed" "$msg" || true
+  local msg="Omarchy changed the power panel or the bar button. The previous build is still in use; the rebuild script needs an update."
+  echo "battery-percent: $1" >&2
+  omarchy-notification-send "Battery percent: rebuild failed" "$msg" 2>/dev/null || notify-send "Battery percent: rebuild failed" "$msg" || true
   exit 1
 }
 
-# No copy of the power panel yet: make a plain one from the packaged panel.
-if [[ ! -f $DEST/Panel.qml ]]; then
-  mkdir -p "$DEST"
-  cp -rL "$SRC/." "$DEST/"
-  chmod -R u+w "$DEST"
-  jq --arg id "$ID" '
-    .id = $id | .name = "My " + .name | .barWidget.displayName = .name |
-    .omarchy = ((.omarchy // {}) + {clonedFrom: "omarchy.power"}) | del(.omarchy.clonePaths)
-  ' "$SRC/manifest.json" >"$DEST/manifest.json"
-fi
+# The panel to build from: another copy of Omarchy's power panel among the
+# user's plugins when there is one (its changes are kept), else the packaged one.
+src="$SHELL_SRC/plugins/panels/power"
+for m in "$PLUGINS"/*/manifest.json; do
+  [[ -f $m && -f ${m%/*}/Panel.qml ]] || continue
+  if [[ $(jq -r '.id' "$m") != "$ID" && $(jq -r '.omarchy.clonedFrom // ""' "$m") == omarchy.power ]]; then
+    src="${m%/*}"
+    break
+  fi
+done
+[[ ${1:-} == --source ]] && { echo "$src"; exit 0; }
 
-out=$(python3 "$HERE/patch.py" "$SHELL_SRC/Ui/BarIconButton.qml" "$DEST") || fail "$out"
-if [[ -n $out ]]; then
-  echo "$out"
-  # A running bar keeps the old button until it restarts.
-  omarchy restart shell >/dev/null 2>&1 || true
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+cp -rL "$src/." "$stage/"
+chmod -R u+w "$stage"
+
+out=$(python3 "$HERE/patch.py" "$SHELL_SRC/Ui/BarIconButton.qml" "$stage") || fail "$out"
+
+jq --arg id "$ID" '
+  .id = $id | .name = "Power with battery percent" | .barWidget.displayName = .name |
+  .omarchy = ((.omarchy // {}) + {clonedFrom: "omarchy.power"}) | del(.omarchy.clonePaths)
+' "$src/manifest.json" >"$stage/manifest.json"
+
+mkdir -p "$PLUGINS/$ID"
+if [[ -n $(rsync -rc --delete --itemize-changes "$stage/" "$PLUGINS/$ID/") ]]; then
+  echo "rebuilt $ID from $src"
+  # A running bar keeps the old panel code until it restarts.
+  [[ -n ${BATTERY_PERCENT_PLUGINS:-} ]] || omarchy restart shell >/dev/null 2>&1 || true
 fi

@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
-"""Make the power panel's bar button draw its label after the icon.
+"""Give a copy of Omarchy's power panel a choice of where the bar percentage stands.
 
-Usage: patch.py <packaged BarIconButton.qml> <power panel folder>
+Usage: patch.py <packaged BarIconButton.qml> <folder with the panel copy>
 
-Writes PercentAfterIconButton.qml into the panel folder: Omarchy's bar button
-with a property for the side the label stands on. Then points the panel's bar
-button at it and adds a section to the panel: a switch for the percentage and
-a choice of its side (setting "percentagePosition": "after" or "before").
-Every edit must match exactly once; if Omarchy changed the code, exit 1 and
-change nothing rather than guess. Prints a line only when a file changed.
+Writes BatteryPercentButton.qml into the folder: Omarchy's bar button with a
+property for the side the label stands on. Then, in Panel.qml, names that
+button for the bar and adds a section to the panel: a switch for the
+percentage and a choice of its side (setting "percentagePosition": "after" or
+"before"). Every edit must match exactly once; if Omarchy changed the code,
+exit 1 with the reason rather than guess.
 """
 import pathlib
-import re
 import sys
 
 button_src = pathlib.Path(sys.argv[1])
 dest = pathlib.Path(sys.argv[2])
-NAME = "PercentAfterIconButton"
+NAME = "BatteryPercentButton"
 
 s = button_src.read_text()
 
@@ -42,7 +41,7 @@ swap("      text: root.labelText\n",
 swap("      x: label.visible ? label.implicitWidth + Style.space(4) : 0\n",
      "      x: label.visible && !root.labelAfterIcon ? label.implicitWidth + Style.space(4) : 0\n")
 
-BEGIN, END = "// percent-after-icon: begin", "// percent-after-icon: end"
+BEGIN, END = "// battery-percent: begin", "// battery-percent: end"
 
 SECTION = f"""        {BEGIN}
 
@@ -130,20 +129,11 @@ EDITS = [
 
 panel = dest / "Panel.qml"
 p = panel.read_text()
-# Take this tweak's edits out first, whatever version of it made them, so
-# every run starts from Omarchy's text.
-p = re.sub(rf"[ \t]*{re.escape(BEGIN)}\n.*?{re.escape(END)}\n", "", p, flags=re.S)
-p = re.sub(rf"  {NAME} \{{\n    id: button\n(    labelAfterIcon: [^\n]*\n)?", "  BarIconButton {\n    id: button\n", p)
 for old, new in EDITS:
     if p.count(old) != 1:
         print(f"power panel: expected one of: {old!r}, found {p.count(old)}")
         sys.exit(1)
     p = p.replace(old, new)
 
-changed = False
-for path, text in ((dest / f"{NAME}.qml", s), (panel, p)):
-    if not path.exists() or path.read_text() != text:
-        path.write_text(text)
-        changed = True
-if changed:
-    print(f"percentage options added to {dest.name}")
+(dest / f"{NAME}.qml").write_text(s)
+panel.write_text(p)
