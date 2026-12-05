@@ -30,16 +30,29 @@ def swap(old, new):
 
 # The copy lives outside Omarchy's Ui folder, so it has to import it.
 swap("import qs.Commons\n", "import qs.Commons\nimport qs.Ui\n")
-# With the label after it, the icon sits left of the centre of the group.
-swap("      - (label.visible ? (label.implicitWidth + Style.space(4)) / 2 : 0)",
-     "      - (label.visible ? (root.labelAfterIcon ? -1 : 1) * (label.implicitWidth + Style.space(4)) / 2 : 0)")
 # The side is a property, so the panel can switch it.
 swap("  property string labelText: \"\"\n",
      "  property string labelText: \"\"\n  property bool labelAfterIcon: true\n")
-swap("      text: root.labelText\n",
-     "      text: root.labelText\n      x: root.labelAfterIcon ? root.canvasSize + Style.space(4) : 0\n")
-swap("      x: label.visible ? label.implicitWidth + Style.space(4) : 0\n",
-     "      x: label.visible && !root.labelAfterIcon ? label.implicitWidth + Style.space(4) : 0\n")
+if "labelExtent" in s:
+    # Omarchy 4.6 and later: the button measures the label's share of the slot
+    # itself (labelExtent), so the copy only mirrors where things stand.
+    # With the label after it, the icon sits left of the centre of the group.
+    swap("      - labelExtent / 2\n",
+         "      - (root.labelAfterIcon ? -1 : 1) * labelExtent / 2\n")
+    # The label keeps the same gap to the icon and the same margin to the
+    # neighbour, on the other side.
+    swap("      x: root.labelInset\n",
+         "      x: root.labelAfterIcon ? root.canvasSize + root.labelExtent - root.labelInset - label.implicitWidth : root.labelInset\n")
+    swap("      x: root.labelExtent\n",
+         "      x: root.labelAfterIcon ? 0 : root.labelExtent\n")
+else:
+    # Omarchy 4.5 and earlier.
+    swap("      - (label.visible ? (label.implicitWidth + Style.space(4)) / 2 : 0)",
+         "      - (label.visible ? (root.labelAfterIcon ? -1 : 1) * (label.implicitWidth + Style.space(4)) / 2 : 0)")
+    swap("      text: root.labelText\n",
+         "      text: root.labelText\n      x: root.labelAfterIcon ? root.canvasSize + Style.space(4) : 0\n")
+    swap("      x: label.visible ? label.implicitWidth + Style.space(4) : 0\n",
+         "      x: label.visible && !root.labelAfterIcon ? label.implicitWidth + Style.space(4) : 0\n")
 
 BEGIN, END = "// battery-percent: begin", "// battery-percent: end"
 
