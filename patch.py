@@ -47,10 +47,13 @@ if "labelExtent" in s:
          "      x: root.labelAfterIcon ? 0 : root.labelExtent\n")
     # The number is bar text: the size of the clock and the workspace numbers,
     # and on their line. Omarchy's button draws it larger and a pixel higher.
+    # Placed as the bar's text button places its label: centered the way Qt
+    # centers an anchored item (an odd size counts as one more), then moved by
+    # half the figures' share of the line.
     swap("      font.pixelSize: root.fontSize\n      color:",
          "      font.pixelSize: Style.font.body\n      color:")
     swap("      y: parent.height / 2 - (baselineOffset + (figureMetrics.tightBoundingRect.y + figureMetrics.tightBoundingRect.height / 2) / 100)\n",
-         "      y: (parent.height - height) / 2 + (barTextMetrics.descent - barTextMetrics.ascent + barTextMetrics.tightBoundingRect(\"0\").height) / 2\n")
+         "      y: (Math.floor(root.height) % 2 ? root.height + 1 : root.height) / 2 - (Math.floor(height) % 2 ? height + 1 : height) / 2 - content.y + (barTextMetrics.descent - barTextMetrics.ascent + barTextMetrics.tightBoundingRect(\"0\").height) / 2\n")
     swap("    TextMetrics {\n      id: figureMetrics\n",
          "    FontMetrics {\n      id: barTextMetrics\n      font: label.font\n    }\n\n    TextMetrics {\n      id: figureMetrics\n")
 else:
