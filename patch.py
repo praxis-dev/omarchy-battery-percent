@@ -45,6 +45,14 @@ if "labelExtent" in s:
          "      x: root.labelAfterIcon ? root.canvasSize + root.labelExtent - root.labelInset - label.implicitWidth : root.labelInset\n")
     swap("      x: root.labelExtent\n",
          "      x: root.labelAfterIcon ? 0 : root.labelExtent\n")
+    # The number is bar text: the size of the clock and the workspace numbers,
+    # and on their line. Omarchy's button draws it larger and a pixel higher.
+    swap("      font.pixelSize: root.fontSize\n      color:",
+         "      font.pixelSize: Style.font.body\n      color:")
+    swap("      y: parent.height / 2 - (baselineOffset + (figureMetrics.tightBoundingRect.y + figureMetrics.tightBoundingRect.height / 2) / 100)\n",
+         "      y: (parent.height - height) / 2 + (barTextMetrics.descent - barTextMetrics.ascent + barTextMetrics.tightBoundingRect(\"0\").height) / 2\n")
+    swap("    TextMetrics {\n      id: figureMetrics\n",
+         "    FontMetrics {\n      id: barTextMetrics\n      font: label.font\n    }\n\n    TextMetrics {\n      id: figureMetrics\n")
 else:
     # Omarchy 4.5 and earlier.
     swap("      - (label.visible ? (label.implicitWidth + Style.space(4)) / 2 : 0)",
